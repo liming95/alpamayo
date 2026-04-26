@@ -51,11 +51,25 @@ class FlowMatching(BaseDiffusion):
         self.num_inference_steps = num_inference_steps
         self.train_ignore_guidance_rate = train_ignore_guidance_rate
         self.inference_guidance_weight = inference_guidance_weight
+        # if self.train_timestep_sampler == "beta":
+        #     self.beta_dist = torch.distributions.beta.Beta(
+        #         torch.tensor(1.5, dtype=torch.float32), torch.tensor(1.0, dtype=torch.float32)
+        #     )
+        #     self.beta_scale_constant = 0.999
+        self.beta_dist = None
         if self.train_timestep_sampler == "beta":
+            self.beta_scale_constant = 0.999
+        else:
+            self.beta_scale_constant = None
+
+    def _get_beta_dist(self) -> torch.distributions.beta.Beta:
+        """Build the beta distribution lazily to stay compatible with meta init."""
+        if self.beta_dist is None:
             self.beta_dist = torch.distributions.beta.Beta(
                 torch.tensor(1.5, dtype=torch.float32), torch.tensor(1.0, dtype=torch.float32)
             )
-            self.beta_scale_constant = 0.999
+        return self.beta_dist
+
 
     @torch.no_grad()
     def sample(
@@ -144,7 +158,8 @@ class FlowMatching(BaseDiffusion):
         if self.train_timestep_sampler == "uniform":
             t = torch.rand((batch_size,), device=x.device)
         elif self.train_timestep_sampler == "beta":
-            t = self.beta_dist.sample((batch_size,)).to(x.device)
+            # t = self.beta_dist.sample((batch_size,)).to(x.device)
+            t = self._get_beta_dist().sample((batch_size,)).to(x.device)
             t = self.beta_scale_constant - t * self.beta_scale_constant
         else:
             raise ValueError(f"Invalid time sampler: {self.train_timestep_sampler}")
